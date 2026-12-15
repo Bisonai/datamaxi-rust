@@ -344,6 +344,68 @@ pub struct ForexResponse {
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct FundingRateGapsLeg {
+    #[serde(rename = "exchangeId")]
+    pub exchange_id: String,
+    pub icon: String,
+    #[serde(rename = "intervalHours", default)]
+    pub interval_hours: Option<i64>,
+    pub name: String,
+    #[serde(default)]
+    pub price: Option<f64>,
+    /// funding rate as a fraction: the live rate per interval, or the total settled over the window
+    pub rate: f64,
+    pub url: String,
+    #[serde(default)]
+    pub volume24h: Option<f64>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct FundingRateGapsResponse {
+    pub data: Vec<FundingRateGapsRow>,
+    /// window length in days, 0 for now
+    pub days: i64,
+    pub limit: i64,
+    pub page: i64,
+    /// resolved sort order
+    pub sort: String,
+    pub time_range: String,
+    /// number of tokens matching the filters, across all pages
+    pub total: i64,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct FundingRateGapsRow {
+    /// gap scaled to a year, taking each side's funding interval into account
+    #[serde(rename = "annualizedEdge")]
+    pub annualized_edge: f64,
+    /// shortLeg.rate - longLeg.rate as a fraction (0.01 = 1%)
+    pub gap: f64,
+    pub id: String,
+    /// true when the two sides settle at different intervals
+    #[serde(rename = "intervalMismatch")]
+    pub interval_mismatch: bool,
+    /// exchange with the lowest rate: the side to go long on
+    #[serde(rename = "longLeg", default)]
+    pub long_leg: Option<FundingRateGapsLeg>,
+    /// exchange with the highest rate: the side to short
+    #[serde(rename = "shortLeg", default)]
+    pub short_leg: Option<FundingRateGapsLeg>,
+    pub token: FundingRateGapsToken,
+    /// number of exchanges with a usable rate for the token
+    #[serde(rename = "venueCount")]
+    pub venue_count: i64,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct FundingRateGapsToken {
+    pub icon: String,
+    pub id: String,
+    pub name: String,
+    pub symbol: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct FundingRateHistoryResponse {
     pub data: Vec<FundingRateHistoryView>,
     pub exchange: String,
@@ -612,7 +674,7 @@ pub struct LiquidationStatsResponse {
     pub total: f64,
     /// distinct exchanges
     pub venues: i64,
-    /// "1h" | "4h" | "24h"
+    /// "1h" | "4h" | "24h" | "7d"
     pub window: String,
 }
 
@@ -1458,9 +1520,9 @@ pub struct CexCandleOptions {
     pub currency: Option<CexCandleCurrency>,
     /// Specifies interval (e.g. `1d`)
     pub interval: Option<CexCandleInterval>,
-    /// Specifies from (unix seconds) (e.g. `1735657200`)
+    /// Specifies from (unix seconds; not before 2024-01-01, at most 1,000 candles before to) (e.g. `1735657200`)
     pub from: Option<i64>,
-    /// Specifies to (unix seconds) (e.g. `1735693200`)
+    /// Specifies to (unix seconds; with from and to omitted: the latest 1,000 candles) (e.g. `1735693200`)
     pub to: Option<i64>,
 }
 
@@ -1493,13 +1555,13 @@ impl CexCandleOptions {
         self
     }
 
-    /// Specifies from (unix seconds) (e.g. `1735657200`)
+    /// Specifies from (unix seconds; not before 2024-01-01, at most 1,000 candles before to) (e.g. `1735657200`)
     pub fn from(mut self, from: i64) -> Self {
         self.from = Some(from);
         self
     }
 
-    /// Specifies to (unix seconds) (e.g. `1735693200`)
+    /// Specifies to (unix seconds; with from and to omitted: the latest 1,000 candles) (e.g. `1735693200`)
     pub fn to(mut self, to: i64) -> Self {
         self.to = Some(to);
         self
@@ -2113,6 +2175,137 @@ impl CexSymbolVolumeOptions {
 
 // --- FundingRate ---
 
+/// Live rates (now) or total settled funding over the last 1, 7 or 30 days
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[allow(non_camel_case_types)]
+#[non_exhaustive]
+pub enum FundingRateGapsTimeRange {
+    Now,
+    _1d,
+    _7d,
+    _30d,
+}
+
+impl FundingRateGapsTimeRange {
+    /// The exact wire value this variant serializes to.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            FundingRateGapsTimeRange::Now => "now",
+            FundingRateGapsTimeRange::_1d => "-1d",
+            FundingRateGapsTimeRange::_7d => "-7d",
+            FundingRateGapsTimeRange::_30d => "-30d",
+        }
+    }
+}
+
+impl std::fmt::Display for FundingRateGapsTimeRange {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// Sort by annualized edge (apr), raw gap (gap) or number of exchanges (venues)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[allow(non_camel_case_types)]
+#[non_exhaustive]
+pub enum FundingRateGapsSortKey {
+    Apr,
+    Gap,
+    Venues,
+}
+
+impl FundingRateGapsSortKey {
+    /// The exact wire value this variant serializes to.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            FundingRateGapsSortKey::Apr => "apr",
+            FundingRateGapsSortKey::Gap => "gap",
+            FundingRateGapsSortKey::Venues => "venues",
+        }
+    }
+}
+
+impl std::fmt::Display for FundingRateGapsSortKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// Sort order
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[allow(non_camel_case_types)]
+#[non_exhaustive]
+pub enum FundingRateGapsSort {
+    Asc,
+    Desc,
+}
+
+impl FundingRateGapsSort {
+    /// The exact wire value this variant serializes to.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            FundingRateGapsSort::Asc => "asc",
+            FundingRateGapsSort::Desc => "desc",
+        }
+    }
+}
+
+impl std::fmt::Display for FundingRateGapsSort {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// Currency for price and volume
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[allow(non_camel_case_types)]
+#[non_exhaustive]
+pub enum FundingRateGapsCurrency {
+    KRW,
+    USD,
+}
+
+impl FundingRateGapsCurrency {
+    /// The exact wire value this variant serializes to.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            FundingRateGapsCurrency::KRW => "KRW",
+            FundingRateGapsCurrency::USD => "USD",
+        }
+    }
+}
+
+impl std::fmt::Display for FundingRateGapsCurrency {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// Conversion base
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[allow(non_camel_case_types)]
+#[non_exhaustive]
+pub enum FundingRateGapsConversionBase {
+    USD,
+    USDT,
+}
+
+impl FundingRateGapsConversionBase {
+    /// The exact wire value this variant serializes to.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            FundingRateGapsConversionBase::USD => "USD",
+            FundingRateGapsConversionBase::USDT => "USDT",
+        }
+    }
+}
+
+impl std::fmt::Display for FundingRateGapsConversionBase {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
 /// Specifies sort
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[allow(non_camel_case_types)]
@@ -2139,10 +2332,147 @@ impl std::fmt::Display for FundingRateHistorySort {
 }
 
 #[derive(Default, Clone)]
+pub struct FundingRateGapsOptions {
+    /// Live rates (now) or total settled funding over the last 1, 7 or 30 days (e.g. `-1d`)
+    pub time_range: Option<FundingRateGapsTimeRange>,
+    /// Sort by annualized edge (apr), raw gap (gap) or number of exchanges (venues) (e.g. `gap`)
+    pub sort_key: Option<FundingRateGapsSortKey>,
+    /// Sort order (e.g. `desc`)
+    pub sort: Option<FundingRateGapsSort>,
+    /// Page number (e.g. `1`)
+    pub page: Option<i64>,
+    /// Page size (e.g. `20`)
+    pub limit: Option<i64>,
+    /// Case-insensitive match on token symbol or name (e.g. `BTC`)
+    pub query: Option<String>,
+    /// Comma-separated exchanges to compare; omit for all (e.g. `binance,bybit`)
+    pub exchanges: Option<String>,
+    /// Minimum gap as a fraction (0.001 = 0.1%)
+    pub min_gap: Option<f64>,
+    /// Minimum annualized edge as a fraction
+    pub min_apr: Option<f64>,
+    /// Minimum number of exchanges with a usable rate
+    pub min_venues: Option<i64>,
+    /// Minimum 24h volume on the short side, in currency (e.g. `1000000`)
+    pub min_source_volume: Option<f64>,
+    /// Minimum 24h volume on the long side, in currency (e.g. `1000000`)
+    pub min_target_volume: Option<f64>,
+    /// Currency for price and volume
+    pub currency: Option<FundingRateGapsCurrency>,
+    /// Conversion base
+    pub conversion_base: Option<FundingRateGapsConversionBase>,
+}
+
+impl FundingRateGapsOptions {
+    pub fn new() -> Self {
+        FundingRateGapsOptions {
+            time_range: None,
+            sort_key: None,
+            sort: None,
+            page: None,
+            limit: None,
+            query: None,
+            exchanges: None,
+            min_gap: None,
+            min_apr: None,
+            min_venues: None,
+            min_source_volume: None,
+            min_target_volume: None,
+            currency: None,
+            conversion_base: None,
+        }
+    }
+
+    /// Live rates (now) or total settled funding over the last 1, 7 or 30 days (e.g. `-1d`)
+    pub fn time_range(mut self, time_range: FundingRateGapsTimeRange) -> Self {
+        self.time_range = Some(time_range);
+        self
+    }
+
+    /// Sort by annualized edge (apr), raw gap (gap) or number of exchanges (venues) (e.g. `gap`)
+    pub fn sort_key(mut self, sort_key: FundingRateGapsSortKey) -> Self {
+        self.sort_key = Some(sort_key);
+        self
+    }
+
+    /// Sort order (e.g. `desc`)
+    pub fn sort(mut self, sort: FundingRateGapsSort) -> Self {
+        self.sort = Some(sort);
+        self
+    }
+
+    /// Page number (e.g. `1`)
+    pub fn page(mut self, page: i64) -> Self {
+        self.page = Some(page);
+        self
+    }
+
+    /// Page size (e.g. `20`)
+    pub fn limit(mut self, limit: i64) -> Self {
+        self.limit = Some(limit);
+        self
+    }
+
+    /// Case-insensitive match on token symbol or name (e.g. `BTC`)
+    pub fn query(mut self, query: impl Into<String>) -> Self {
+        self.query = Some(query.into());
+        self
+    }
+
+    /// Comma-separated exchanges to compare; omit for all (e.g. `binance,bybit`)
+    pub fn exchanges(mut self, exchanges: impl Into<String>) -> Self {
+        self.exchanges = Some(exchanges.into());
+        self
+    }
+
+    /// Minimum gap as a fraction (0.001 = 0.1%)
+    pub fn min_gap(mut self, min_gap: f64) -> Self {
+        self.min_gap = Some(min_gap);
+        self
+    }
+
+    /// Minimum annualized edge as a fraction
+    pub fn min_apr(mut self, min_apr: f64) -> Self {
+        self.min_apr = Some(min_apr);
+        self
+    }
+
+    /// Minimum number of exchanges with a usable rate
+    pub fn min_venues(mut self, min_venues: i64) -> Self {
+        self.min_venues = Some(min_venues);
+        self
+    }
+
+    /// Minimum 24h volume on the short side, in currency (e.g. `1000000`)
+    pub fn min_source_volume(mut self, min_source_volume: f64) -> Self {
+        self.min_source_volume = Some(min_source_volume);
+        self
+    }
+
+    /// Minimum 24h volume on the long side, in currency (e.g. `1000000`)
+    pub fn min_target_volume(mut self, min_target_volume: f64) -> Self {
+        self.min_target_volume = Some(min_target_volume);
+        self
+    }
+
+    /// Currency for price and volume
+    pub fn currency(mut self, currency: FundingRateGapsCurrency) -> Self {
+        self.currency = Some(currency);
+        self
+    }
+
+    /// Conversion base
+    pub fn conversion_base(mut self, conversion_base: FundingRateGapsConversionBase) -> Self {
+        self.conversion_base = Some(conversion_base);
+        self
+    }
+}
+
+#[derive(Default, Clone)]
 pub struct FundingRateHistoryOptions {
     /// Specifies page (e.g. `1`)
     pub page: Option<i64>,
-    /// Specifies limit (e.g. `1000`)
+    /// Specifies limit (max 100; larger values are capped) (e.g. `100`)
     pub limit: Option<i64>,
     /// Specifies from (unix seconds) (e.g. `1735657200`)
     pub from: Option<i64>,
@@ -2169,7 +2499,7 @@ impl FundingRateHistoryOptions {
         self
     }
 
-    /// Specifies limit (e.g. `1000`)
+    /// Specifies limit (max 100; larger values are capped) (e.g. `100`)
     pub fn limit(mut self, limit: i64) -> Self {
         self.limit = Some(limit);
         self
@@ -2322,6 +2652,7 @@ pub enum LiquidationStatsWindow {
     _1h,
     _4h,
     _24h,
+    _7d,
 }
 
 impl LiquidationStatsWindow {
@@ -2331,6 +2662,7 @@ impl LiquidationStatsWindow {
             LiquidationStatsWindow::_1h => "1h",
             LiquidationStatsWindow::_4h => "4h",
             LiquidationStatsWindow::_24h => "24h",
+            LiquidationStatsWindow::_7d => "7d",
         }
     }
 }
@@ -2368,7 +2700,7 @@ impl std::fmt::Display for LiquidationSymbolHistoryInterval {
     }
 }
 
-/// Lookback window
+/// Lookback window (72h needs interval 15m or 1h, 7d needs 1h)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[allow(non_camel_case_types)]
 #[non_exhaustive]
@@ -2573,7 +2905,7 @@ pub struct LiquidationSymbolHistoryOptions {
     pub exchange: Option<String>,
     /// Bucket interval
     pub interval: Option<LiquidationSymbolHistoryInterval>,
-    /// Lookback window
+    /// Lookback window (72h needs interval 15m or 1h, 7d needs 1h)
     pub window: Option<LiquidationSymbolHistoryWindow>,
 }
 
@@ -2605,7 +2937,7 @@ impl LiquidationSymbolHistoryOptions {
         self
     }
 
-    /// Lookback window
+    /// Lookback window (72h needs interval 15m or 1h, 7d needs 1h)
     pub fn window(mut self, window: LiquidationSymbolHistoryWindow) -> Self {
         self.window = Some(window);
         self
@@ -3647,7 +3979,7 @@ impl CexFeesOptions {
 
 #[derive(Default, Clone)]
 pub struct WalletStatusOptions {
-    /// Specifes exchange (e.g. `binance`)
+    /// Specifies exchange (e.g. `binance`)
     pub exchange: Option<String>,
 }
 
@@ -3656,7 +3988,7 @@ impl WalletStatusOptions {
         WalletStatusOptions { exchange: None }
     }
 
-    /// Specifes exchange (e.g. `binance`)
+    /// Specifies exchange (e.g. `binance`)
     pub fn exchange(mut self, exchange: impl Into<String>) -> Self {
         self.exchange = Some(exchange.into());
         self
@@ -3728,7 +4060,7 @@ pub mod async_internal {
             Self { client }
         }
 
-        /// Get historical candle data for a given `exchange`, `symbol`, `interval` and `market`.
+        /// Get historical candle data for a given `exchange`, `symbol`, `interval` and `market`. Returns at most 1,000 candles per call: `to` - `from` may span at most 1,000 intervals (larger ranges return 400), and with both omitted the latest 1,000 candles are returned. History starts 2024-01-01: earlier timestamps are rejected for intervals up to 4h and clamped to 2024-01-01 for longer ones.
         pub async fn get(
             &self,
             exchange: impl Into<String>,
@@ -4041,7 +4373,60 @@ pub mod async_internal {
                 .await
         }
 
-        /// Get historical funding rate data for a given `exchange` and `symbol`.
+        /// Ranks tokens by the funding rate gap between the exchange with the highest rate (short side) and the one with the lowest (long side). time_range=now compares live rates; -1d, -7d and -30d compare the total funding settled over that window, refreshed about hourly. An exchange whose history does not cover the whole window is left out. Rates and gaps are fractions (0.01 = 1%) and exclude fees, slippage and price differences.
+        pub async fn gaps(
+            &self,
+            options: FundingRateGapsOptions,
+        ) -> Result<FundingRateGapsResponse> {
+            let mut parameters = BTreeMap::new();
+            if let Some(v) = options.time_range {
+                parameters.insert("time_range".to_string(), v.to_string());
+            }
+            if let Some(v) = options.sort_key {
+                parameters.insert("sort_key".to_string(), v.to_string());
+            }
+            if let Some(v) = options.sort {
+                parameters.insert("sort".to_string(), v.to_string());
+            }
+            if let Some(v) = options.page {
+                parameters.insert("page".to_string(), v.to_string());
+            }
+            if let Some(v) = options.limit {
+                parameters.insert("limit".to_string(), v.to_string());
+            }
+            if let Some(v) = options.query {
+                parameters.insert("query".to_string(), v.to_string());
+            }
+            if let Some(v) = options.exchanges {
+                parameters.insert("exchanges".to_string(), v.to_string());
+            }
+            if let Some(v) = options.min_gap {
+                parameters.insert("min_gap".to_string(), v.to_string());
+            }
+            if let Some(v) = options.min_apr {
+                parameters.insert("min_apr".to_string(), v.to_string());
+            }
+            if let Some(v) = options.min_venues {
+                parameters.insert("min_venues".to_string(), v.to_string());
+            }
+            if let Some(v) = options.min_source_volume {
+                parameters.insert("min_source_volume".to_string(), v.to_string());
+            }
+            if let Some(v) = options.min_target_volume {
+                parameters.insert("min_target_volume".to_string(), v.to_string());
+            }
+            if let Some(v) = options.currency {
+                parameters.insert("currency".to_string(), v.to_string());
+            }
+            if let Some(v) = options.conversion_base {
+                parameters.insert("conversion_base".to_string(), v.to_string());
+            }
+            self.client
+                .get("/api/v1/funding-rate/gaps", Some(parameters))
+                .await
+        }
+
+        /// Get historical funding rate data for a given `exchange` and `symbol`. Returns at most 100 rows per call; page through or narrow from/to for longer ranges.
         pub async fn history(
             &self,
             exchange: impl Into<String>,
@@ -4224,7 +4609,7 @@ pub mod async_internal {
                 .await
         }
 
-        /// Aggregate liquidation stats (total, long/short split, count, venue count, biggest single event) over a 1h/4h/24h window. Backs the liquidation page KPI strip for windows the live feed buffer can't cover.
+        /// Aggregate liquidation stats (total, long/short split, count, venue count, biggest single event) over a 1h/4h/24h/7d window. Backs the liquidation page KPI strip for windows the live feed buffer can't cover.
         pub async fn stats(
             &self,
             options: LiquidationStatsOptions,
@@ -4244,7 +4629,7 @@ pub mod async_internal {
                 .await
         }
 
-        /// Bucketed long / short liquidation USD over time for a single (base, quote) pair, joined with the futures-candle close as a reference price line. Long/short USD comes from `cex.liquidation` (Side='sell' = long position liquidated, 'buy' = short). Price comes from `candle.futures_1m` on the requested exchange — or Binance as the reference when none is specified. Cached ~30s server-side.
+        /// Bucketed long / short liquidation USD over time for a single (base, quote) pair, joined with the futures-candle close as a reference price line. Long/short USD comes from `cex.liquidation` (Side='sell' = long position liquidated, 'buy' = short). Price comes from `candle.futures_1m` on the requested exchange — or Binance as the reference when none is specified. The window is capped by interval: 5m up to 24h, 15m up to 72h, 1h up to 7d (larger combinations return 400). Cached ~30s server-side.
         pub async fn symbol_history(
             &self,
             symbol: impl Into<String>,
@@ -4949,7 +5334,7 @@ pub mod sync_internal {
             Self { client }
         }
 
-        /// Get historical candle data for a given `exchange`, `symbol`, `interval` and `market`.
+        /// Get historical candle data for a given `exchange`, `symbol`, `interval` and `market`. Returns at most 1,000 candles per call: `to` - `from` may span at most 1,000 intervals (larger ranges return 400), and with both omitted the latest 1,000 candles are returned. History starts 2024-01-01: earlier timestamps are rejected for intervals up to 4h and clamped to 2024-01-01 for longer ones.
         pub fn get(
             &self,
             exchange: impl Into<String>,
@@ -5246,7 +5631,56 @@ pub mod sync_internal {
             self.client.get("/api/v1/funding-rate/exchanges", None)
         }
 
-        /// Get historical funding rate data for a given `exchange` and `symbol`.
+        /// Ranks tokens by the funding rate gap between the exchange with the highest rate (short side) and the one with the lowest (long side). time_range=now compares live rates; -1d, -7d and -30d compare the total funding settled over that window, refreshed about hourly. An exchange whose history does not cover the whole window is left out. Rates and gaps are fractions (0.01 = 1%) and exclude fees, slippage and price differences.
+        pub fn gaps(&self, options: FundingRateGapsOptions) -> Result<FundingRateGapsResponse> {
+            let mut parameters = BTreeMap::new();
+            if let Some(v) = options.time_range {
+                parameters.insert("time_range".to_string(), v.to_string());
+            }
+            if let Some(v) = options.sort_key {
+                parameters.insert("sort_key".to_string(), v.to_string());
+            }
+            if let Some(v) = options.sort {
+                parameters.insert("sort".to_string(), v.to_string());
+            }
+            if let Some(v) = options.page {
+                parameters.insert("page".to_string(), v.to_string());
+            }
+            if let Some(v) = options.limit {
+                parameters.insert("limit".to_string(), v.to_string());
+            }
+            if let Some(v) = options.query {
+                parameters.insert("query".to_string(), v.to_string());
+            }
+            if let Some(v) = options.exchanges {
+                parameters.insert("exchanges".to_string(), v.to_string());
+            }
+            if let Some(v) = options.min_gap {
+                parameters.insert("min_gap".to_string(), v.to_string());
+            }
+            if let Some(v) = options.min_apr {
+                parameters.insert("min_apr".to_string(), v.to_string());
+            }
+            if let Some(v) = options.min_venues {
+                parameters.insert("min_venues".to_string(), v.to_string());
+            }
+            if let Some(v) = options.min_source_volume {
+                parameters.insert("min_source_volume".to_string(), v.to_string());
+            }
+            if let Some(v) = options.min_target_volume {
+                parameters.insert("min_target_volume".to_string(), v.to_string());
+            }
+            if let Some(v) = options.currency {
+                parameters.insert("currency".to_string(), v.to_string());
+            }
+            if let Some(v) = options.conversion_base {
+                parameters.insert("conversion_base".to_string(), v.to_string());
+            }
+            self.client
+                .get("/api/v1/funding-rate/gaps", Some(parameters))
+        }
+
+        /// Get historical funding rate data for a given `exchange` and `symbol`. Returns at most 100 rows per call; page through or narrow from/to for longer ranges.
         pub fn history(
             &self,
             exchange: impl Into<String>,
@@ -5415,7 +5849,7 @@ pub mod sync_internal {
             self.client.get("/api/v1/liquidation/map", Some(parameters))
         }
 
-        /// Aggregate liquidation stats (total, long/short split, count, venue count, biggest single event) over a 1h/4h/24h window. Backs the liquidation page KPI strip for windows the live feed buffer can't cover.
+        /// Aggregate liquidation stats (total, long/short split, count, venue count, biggest single event) over a 1h/4h/24h/7d window. Backs the liquidation page KPI strip for windows the live feed buffer can't cover.
         pub fn stats(&self, options: LiquidationStatsOptions) -> Result<LiquidationStatsResponse> {
             let mut parameters = BTreeMap::new();
             if let Some(v) = options.window {
@@ -5431,7 +5865,7 @@ pub mod sync_internal {
                 .get("/api/v1/liquidation/stats", Some(parameters))
         }
 
-        /// Bucketed long / short liquidation USD over time for a single (base, quote) pair, joined with the futures-candle close as a reference price line. Long/short USD comes from `cex.liquidation` (Side='sell' = long position liquidated, 'buy' = short). Price comes from `candle.futures_1m` on the requested exchange — or Binance as the reference when none is specified. Cached ~30s server-side.
+        /// Bucketed long / short liquidation USD over time for a single (base, quote) pair, joined with the futures-candle close as a reference price line. Long/short USD comes from `cex.liquidation` (Side='sell' = long position liquidated, 'buy' = short). Price comes from `candle.futures_1m` on the requested exchange — or Binance as the reference when none is specified. The window is capped by interval: 5m up to 24h, 15m up to 72h, 1h up to 7d (larger combinations return 400). Cached ~30s server-side.
         pub fn symbol_history(
             &self,
             symbol: impl Into<String>,
