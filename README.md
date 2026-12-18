@@ -141,6 +141,7 @@ See [`examples/`](./examples/) for runnable examples.
 - [Official Website](https://datamaxiplus.com/)
 - [API Documentation](https://docs.datamaxiplus.com/)
 - [Python SDK](https://github.com/bisonai/datamaxi-python)
+- [Telegram (EN)](https://t.me/datamaxiplus_global)
 
 ## Contributing
 
