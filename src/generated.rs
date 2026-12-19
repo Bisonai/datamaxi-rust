@@ -97,6 +97,8 @@ pub struct CexCandleView {
     /// specifies trading volume (base token) of the candle
     #[serde(rename = "v")]
     pub volume: f64,
+    /// specifies trading volume of the candle in the requested fiat, estimated as base token volume x close price
+    pub vfiat: f64,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

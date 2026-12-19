@@ -18,6 +18,7 @@ fn response_structs_are_constructible_by_downstream_crates() {
         low: 0.5,
         open: 1.0,
         volume: 10.0,
+        vfiat: 15.0,
     };
     assert_eq!(candle.close, 1.5);
 
