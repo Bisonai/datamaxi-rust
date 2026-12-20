@@ -3,26 +3,25 @@
 //!
 //! Files under `tests/` compile as a separate crate linking `datamaxi` as an
 //! external dependency, so `#[non_exhaustive]` applies here exactly as it
-//! would to a real downstream user -- both the struct-literal and the
-//! `..Default::default()` forms below fail to compile if it's present.
+//! would to a real downstream user -- the `..Default::default()` form below
+//! fails to compile if it's present.
+//!
+//! Use only the functional-update form here, never an exhaustive struct
+//! literal: the structs are generated, and an exhaustive literal breaks this
+//! test (and the codegen sync PR) every time the backend adds a field.
 
 use datamaxi::{CexAnnouncementsView, CexCandleView};
 
 #[test]
 fn response_structs_are_constructible_by_downstream_crates() {
-    // Struct literal -- impossible while `#[non_exhaustive]` is present.
+    // Functional update syntax -- impossible while `#[non_exhaustive]` is present.
     let candle = CexCandleView {
         close: 1.5,
         timestamp: 1704067200,
-        high: 2.0,
-        low: 0.5,
-        open: 1.0,
-        volume: 10.0,
-        vfiat: 15.0,
+        ..Default::default()
     };
     assert_eq!(candle.close, 1.5);
 
-    // Functional update syntax -- also blocked by `#[non_exhaustive]`.
     let ann = CexAnnouncementsView {
         title: "t".into(),
         ..Default::default()
