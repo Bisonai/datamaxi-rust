@@ -132,6 +132,7 @@ fn contract_cex_candle_response() {
                 "l": 1.5,
                 "o": 1.5,
                 "v": 1.5,
+                "vfiat": 1.5,
             },
         ],
         "exchange": "s",
@@ -154,6 +155,7 @@ fn contract_cex_candle_response_missing_required() {
                 "l": 1.5,
                 "o": 1.5,
                 "v": 1.5,
+                "vfiat": 1.5,
             },
         ],
         "exchange": "s",
@@ -199,6 +201,7 @@ fn contract_cex_candle_view() {
         "l": 1.5,
         "o": 1.5,
         "v": 1.5,
+        "vfiat": 1.5,
     });
     assert_roundtrip::<datamaxi::CexCandleView>(fixture);
 }
@@ -212,6 +215,7 @@ fn contract_cex_candle_view_missing_required() {
         "l": 1.5,
         "o": 1.5,
         "v": 1.5,
+        "vfiat": 1.5,
     });
     assert_missing_required::<datamaxi::CexCandleView>(fixture, "c");
 }

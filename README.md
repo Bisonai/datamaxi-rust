@@ -113,6 +113,8 @@ candle
         CexCandleOptions::new().market(CexCandleMarket::Spot),
     )
     .await?;
+// Each CexCandleView has `volume` (field `v`, in the base token) and
+// `vfiat` (in the requested currency, estimated as v x close).
 ```
 
 With the `sync` feature the same calls are synchronous (no `.await`).

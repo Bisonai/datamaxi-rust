@@ -1092,7 +1092,7 @@ fn blocking_status_429_surfaces_retry_after_seconds() {
 // don't couple to field names and can't break on a codegen rename/retype.
 
 /// Object response with a nested `Vec<CexCandleView>` decodes successfully
-/// from realistic renamed-key (`c`/`d`/`h`/`l`/`o`/`v`) JSON.
+/// from realistic renamed-key (`c`/`d`/`h`/`l`/`o`/`v`) JSON plus `vfiat`.
 #[tokio::test]
 async fn cex_candle_decodes_renamed_ohlcv_fields() {
     let mut server = mockito::Server::new_async().await;
@@ -1104,8 +1104,8 @@ async fn cex_candle_decodes_renamed_ohlcv_fields() {
         "market": "spot",
         "symbol": "BTC-USDT",
         "data": [
-            {"c": 100.5, "d": 1700000000, "h": 110.0, "l": 90.0, "o": 95.0, "v": 1234.5},
-            {"c": 101.5, "d": 1700003600, "h": 112.0, "l": 91.0, "o": 100.5, "v": 2000.0}
+            {"c": 100.5, "d": 1700000000, "h": 110.0, "l": 90.0, "o": 95.0, "v": 1234.5, "vfiat": 124067.25},
+            {"c": 101.5, "d": 1700003600, "h": 112.0, "l": 91.0, "o": 100.5, "v": 2000.0, "vfiat": 203000.0}
         ]
     }"#;
 
