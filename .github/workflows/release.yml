@@ -1,0 +1,87 @@
+# Version-driven release: merging a change of the [package] version in
+# Cargo.toml to main IS the release. When main's version has no v<version> tag
+# yet, this workflow runs the test suite, then creates the tag and a GitHub
+# Release with generated notes. Nobody pushes release tags by hand, so tags
+# can't fall behind Cargo.toml again (0.3.3 -> 0.16.0 went untagged).
+# check_version.py refuses a version below the latest tag (rollback).
+#
+# The crate is distributed via git (not crates.io); users pin
+# `tag = "v<version>"`.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths: ["Cargo.toml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  version:
+    name: Check version
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      release: ${{ steps.check.outputs.release }}
+    steps:
+      - name: Only release from main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::releases run from main only (got ${{ github.ref }})"
+          exit 1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - name: Read version
+        id: v
+        run: |
+          v=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml","rb"))["package"]["version"])')
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - name: Compare with tags
+        id: check
+        run: python3 .github/scripts/check_version.py release "${{ steps.v.outputs.version }}"
+
+  test:
+    name: Test
+    needs: version
+    if: needs.version.outputs.release == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --all-targets --all-features -- -D warnings
+      - run: cargo test --all-targets --all-features
+      - run: cargo test --doc --all-features
+
+  github-release:
+    name: Tag + GitHub Release
+    needs: [version, test]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Create tag and release with generated notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.version.outputs.version }}
+        run: |
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "$TAG release already exists"
+            exit 0
+          fi
+          gh release create "$TAG" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "$TAG" --generate-notes
