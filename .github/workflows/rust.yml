@@ -51,6 +51,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.86.0
       - uses: Swatinem/rust-cache@v2
+      # tokio 1.55.0 declares rust-version 1.85 but its optional parking_lot
+      # ^0.13 dep requires 1.95, so the fallback resolver can't avoid it.
+      # Pin the last good tokio until upstream fixes the declaration.
+      - run: cargo generate-lockfile
+      - run: cargo update -p tokio --precise 1.54.2
       - run: cargo build --all-features
       - run: cargo test --all-features
 
