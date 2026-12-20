@@ -605,6 +605,230 @@ fn contract_forex_response_missing_required() {
 }
 
 #[test]
+fn contract_funding_rate_gaps_leg() {
+    let fixture = serde_json::json!({
+        "exchangeId": "s",
+        "icon": "s",
+        "intervalHours": 1,
+        "name": "s",
+        "price": 1.5,
+        "rate": 1.5,
+        "url": "s",
+        "volume24h": 1.5,
+    });
+    assert_roundtrip::<datamaxi::FundingRateGapsLeg>(fixture);
+}
+
+#[test]
+fn contract_funding_rate_gaps_leg_missing_required() {
+    let fixture = serde_json::json!({
+        "exchangeId": "s",
+        "icon": "s",
+        "intervalHours": 1,
+        "name": "s",
+        "price": 1.5,
+        "rate": 1.5,
+        "url": "s",
+        "volume24h": 1.5,
+    });
+    assert_missing_required::<datamaxi::FundingRateGapsLeg>(fixture, "exchangeId");
+}
+
+#[test]
+fn contract_funding_rate_gaps_response() {
+    let fixture = serde_json::json!({
+        "data": [
+            {
+                "annualizedEdge": 1.5,
+                "gap": 1.5,
+                "id": "s",
+                "intervalMismatch": true,
+                "longLeg": {
+                    "exchangeId": "s",
+                    "icon": "s",
+                    "intervalHours": 1,
+                    "name": "s",
+                    "price": 1.5,
+                    "rate": 1.5,
+                    "url": "s",
+                    "volume24h": 1.5,
+                },
+                "shortLeg": {
+                    "exchangeId": "s",
+                    "icon": "s",
+                    "intervalHours": 1,
+                    "name": "s",
+                    "price": 1.5,
+                    "rate": 1.5,
+                    "url": "s",
+                    "volume24h": 1.5,
+                },
+                "token": {
+                    "icon": "s",
+                    "id": "s",
+                    "name": "s",
+                    "symbol": "s",
+                },
+                "venueCount": 1,
+            },
+        ],
+        "days": 1,
+        "limit": 1,
+        "page": 1,
+        "sort": "s",
+        "time_range": "s",
+        "total": 1,
+    });
+    assert_roundtrip::<datamaxi::FundingRateGapsResponse>(fixture);
+}
+
+#[test]
+fn contract_funding_rate_gaps_response_missing_required() {
+    let fixture = serde_json::json!({
+        "data": [
+            {
+                "annualizedEdge": 1.5,
+                "gap": 1.5,
+                "id": "s",
+                "intervalMismatch": true,
+                "longLeg": {
+                    "exchangeId": "s",
+                    "icon": "s",
+                    "intervalHours": 1,
+                    "name": "s",
+                    "price": 1.5,
+                    "rate": 1.5,
+                    "url": "s",
+                    "volume24h": 1.5,
+                },
+                "shortLeg": {
+                    "exchangeId": "s",
+                    "icon": "s",
+                    "intervalHours": 1,
+                    "name": "s",
+                    "price": 1.5,
+                    "rate": 1.5,
+                    "url": "s",
+                    "volume24h": 1.5,
+                },
+                "token": {
+                    "icon": "s",
+                    "id": "s",
+                    "name": "s",
+                    "symbol": "s",
+                },
+                "venueCount": 1,
+            },
+        ],
+        "days": 1,
+        "limit": 1,
+        "page": 1,
+        "sort": "s",
+        "time_range": "s",
+        "total": 1,
+    });
+    assert_missing_required::<datamaxi::FundingRateGapsResponse>(fixture, "data");
+}
+
+#[test]
+fn contract_funding_rate_gaps_row() {
+    let fixture = serde_json::json!({
+        "annualizedEdge": 1.5,
+        "gap": 1.5,
+        "id": "s",
+        "intervalMismatch": true,
+        "longLeg": {
+            "exchangeId": "s",
+            "icon": "s",
+            "intervalHours": 1,
+            "name": "s",
+            "price": 1.5,
+            "rate": 1.5,
+            "url": "s",
+            "volume24h": 1.5,
+        },
+        "shortLeg": {
+            "exchangeId": "s",
+            "icon": "s",
+            "intervalHours": 1,
+            "name": "s",
+            "price": 1.5,
+            "rate": 1.5,
+            "url": "s",
+            "volume24h": 1.5,
+        },
+        "token": {
+            "icon": "s",
+            "id": "s",
+            "name": "s",
+            "symbol": "s",
+        },
+        "venueCount": 1,
+    });
+    assert_roundtrip::<datamaxi::FundingRateGapsRow>(fixture);
+}
+
+#[test]
+fn contract_funding_rate_gaps_row_missing_required() {
+    let fixture = serde_json::json!({
+        "annualizedEdge": 1.5,
+        "gap": 1.5,
+        "id": "s",
+        "intervalMismatch": true,
+        "longLeg": {
+            "exchangeId": "s",
+            "icon": "s",
+            "intervalHours": 1,
+            "name": "s",
+            "price": 1.5,
+            "rate": 1.5,
+            "url": "s",
+            "volume24h": 1.5,
+        },
+        "shortLeg": {
+            "exchangeId": "s",
+            "icon": "s",
+            "intervalHours": 1,
+            "name": "s",
+            "price": 1.5,
+            "rate": 1.5,
+            "url": "s",
+            "volume24h": 1.5,
+        },
+        "token": {
+            "icon": "s",
+            "id": "s",
+            "name": "s",
+            "symbol": "s",
+        },
+        "venueCount": 1,
+    });
+    assert_missing_required::<datamaxi::FundingRateGapsRow>(fixture, "annualizedEdge");
+}
+
+#[test]
+fn contract_funding_rate_gaps_token() {
+    let fixture = serde_json::json!({
+        "icon": "s",
+        "id": "s",
+        "name": "s",
+        "symbol": "s",
+    });
+    assert_roundtrip::<datamaxi::FundingRateGapsToken>(fixture);
+}
+
+#[test]
+fn contract_funding_rate_gaps_token_missing_required() {
+    let fixture = serde_json::json!({
+        "icon": "s",
+        "id": "s",
+        "name": "s",
+        "symbol": "s",
+    });
+    assert_missing_required::<datamaxi::FundingRateGapsToken>(fixture, "icon");
+}
+
+#[test]
 fn contract_funding_rate_history_response() {
     let fixture = serde_json::json!({
         "data": [
